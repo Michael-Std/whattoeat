@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天吃什么？- 智能选餐助手专业版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .wheel-container { transition: transform 4s cubic-bezier(0.15, 0, 0.15, 1); }
+        .tap-highlight-transparent { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans tap-highlight-transparent">
+    <div id="app" class="max-w-md mx-auto bg-white min-h-screen shadow-2xl flex flex-col relative">
+        <!-- Header -->
+        <header class="p-6 bg-gradient-to-r from-orange-500 to-amber-500 text-white text-center shadow-md">
+            <h1 class="text-2xl font-black flex items-center justify-center gap-2 tracking-tight">
+                <i data-lucide="map-pin"></i> 智能选餐助手
+            </h1>
+            <p class="text-orange-50 text-xs mt-1 opacity-90 font-medium">基于当前定位 · 发现周边美食</p>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-4 overflow-y-auto pb-24">
+            <!-- Location Card -->
+            <div class="bg-orange-50 rounded-2xl p-4 mb-6 flex items-center justify-between border border-orange-100">
+                <div class="flex items-center gap-3">
+                    <div class="bg-orange-500 p-2 rounded-full text-white">
+                        <i data-lucide="navigation" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <p class="text-[10px] text-orange-400 font-bold uppercase tracking-wider">当前位置</p>
+                        <p id="current-addr" class="text-sm font-bold text-slate-700 truncate w-40">正在定位中...</p>
+                    </div>
+                </div>
+                <button onclick="refreshLocation()" class="text-xs bg-white px-3 py-1.5 rounded-lg shadow-sm border border-orange-200 text-orange-600 font-bold hover:bg-orange-500 hover:text-white transition-all">
+                    刷新定位
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex bg-slate-100 p-1 rounded-xl mb-6">
+                <button onclick="switchTab('wheel')" id="tab-wheel" class="flex-1 py-2 text-center rounded-lg text-sm font-bold transition-all bg-white text-orange-600 shadow-sm">幸运转盘</button>
+                <button onclick="switchTab('nearby')" id="tab-nearby" class="flex-1 py-2 text-center rounded-lg text-sm font-bold transition-all text-slate-500">周边发现</button>
+                <button onclick="switchTab('pref')" id="tab-pref" class="flex-1 py-2 text-center rounded-lg text-sm font-bold transition-all text-slate-500">偏好设置</button>
+                <button onclick="switchTab('fav')" id="tab-fav" class="flex-1 py-2 text-center rounded-lg text-sm font-bold transition-all text-slate-500">我的收藏</button>
+            </div>
+
+            <!-- Panel: Preference -->
+            <div id="panel-pref" class="tab-panel hidden">
+                <div class="space-y-6">
+                    <section>
+                        <h3 class="font-black text-slate-700 mb-3 flex items-center gap-2">
+                            <i data-lucide="smile" class="w-4 h-4 text-green-500"></i> 我喜欢的口味
+                        </h3>
+                        <div id="likes-tags" class="flex flex-wrap gap-2">
+                            <!-- Tags will be injected -->
+                        </div>
+                    </section>
+                    <section>
+                        <h3 class="font-black text-slate-700 mb-3 flex items-center gap-2">
+                            <i data-lucide="frown" class="w-4 h-4 text-red-500"></i> 我讨厌的口味
+                        </h3>
+                        <div id="dislikes-tags" class="flex flex-wrap gap-2">
+                            <!-- Tags will be injected -->
+                        </div>
+                    </section>
+                    <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100">
+                        <p class="text-[11px] text-blue-600 leading-relaxed font-medium">
+                            <i data-lucide="info" class="w-3 h-3 inline-block mr-1"></i>
+                            系统将根据您的偏好，对“周边发现”中的餐厅进行智能加权排序。您喜欢的口味将排在更靠前的位置。
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel: Wheel -->
+            <div id="panel-wheel" class="tab-panel">
+                <div class="relative w-72 h-72 mx-auto mb-8 mt-4">
+                    <div id="wheel" class="wheel-container w-full h-full rounded-full border-[6px] border-slate-800 relative overflow-hidden bg-white shadow-2xl"></div>
+                    <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-10">
+                        <div class="w-8 h-10 bg-slate-800 clip-path-pointer">
+                            <div class="w-full h-full bg-orange-500 transform scale-75 origin-bottom"></div>
+                        </div>
+                    </div>
+                    <button onclick="spinWheel()" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 bg-white rounded-full shadow-2xl border-[5px] border-orange-500 z-20 font-black text-orange-600 hover:scale-110 active:scale-95 transition-all flex flex-col items-center justify-center leading-none">
+                        <span class="text-lg">GO</span>
+                        <span class="text-[10px] mt-1 opacity-60">点餐</span>
+                    </button>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-black text-slate-700 text-sm flex items-center gap-2">
+                            <i data-lucide="list" class="w-4 h-4"></i> 候选名单
+                        </h3>
+                        <span id="options-count" class="bg-slate-200 text-slate-600 px-2 py-0.5 rounded text-[10px] font-bold">8项</span>
+                    </div>
+                    <div id="options-list" class="flex flex-wrap gap-2 mb-4"></div>
+                    <div class="flex gap-2">
+                        <input type="text" id="new-option" placeholder="想吃什么直接搜..." class="flex-1 px-4 py-3 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm">
+                        <button onclick="addOption()" class="bg-slate-800 text-white px-5 rounded-xl hover:bg-slate-700 transition-colors">
+                            <i data-lucide="plus"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel: Nearby -->
+            <div id="panel-nearby" class="tab-panel hidden">
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-black text-slate-700">附近 5km 的热门餐厅</h3>
+                        <div class="flex gap-2">
+                            <button onclick="useNearbyAsOptions()" class="text-xs bg-orange-500 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm hover:bg-orange-600 transition-all flex items-center gap-1">
+                                <i data-lucide="shuffle" class="w-3 h-3"></i> 一键加入转盘
+                            </button>
+                            <button onclick="fetchNearby()" class="text-xs text-blue-600 font-bold flex items-center gap-1">
+                                <i data-lucide="refresh-cw" class="w-3 h-3"></i> 重新搜索
+                            </button>
+                        </div>
+                    </div>
+                    <div id="nearby-list" class="grid gap-3">
+                        <!-- Nearby items -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel: Favorites -->
+            <div id="panel-fav" class="tab-panel hidden">
+                <div class="space-y-6">
+                    <section>
+                        <h3 class="font-black text-slate-700 mb-3 flex items-center gap-2">
+                            <i data-lucide="heart" class="w-4 h-4 text-red-500"></i> 我的最爱
+                        </h3>
+                        <div id="favorites-list" class="space-y-3"></div>
+                    </section>
+                    <section>
+                        <h3 class="font-black text-slate-700 mb-3 flex items-center gap-2">
+                            <i data-lucide="history" class="w-4 h-4 text-slate-400"></i> 最近吃过
+                        </h3>
+                        <div id="history-list" class="space-y-2 opacity-70"></div>
+                    </section>
+                </div>
+            </div>
+        </main>
+
+        <!-- Result Modal -->
+        <div id="result-modal" class="fixed inset-0 bg-slate-900/80 hidden items-center justify-center p-6 z-50 backdrop-blur-sm">
+            <div class="bg-white rounded-[2.5rem] w-full max-w-sm p-8 text-center relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-orange-500 to-amber-500"></div>
+                <h2 class="text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] mb-4">AI 选餐专家推荐</h2>
+                <div id="result-text" class="text-4xl font-black text-slate-800 mb-2 leading-tight">???</div>
+                <div id="result-tags" class="flex justify-center gap-2 mb-6">
+                    <span class="bg-orange-100 text-orange-600 px-2 py-0.5 rounded text-[10px] font-bold">高分好评</span>
+                    <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded text-[10px] font-bold">附近常吃</span>
+                </div>
+                
+                <div class="space-y-3">
+                    <div class="flex gap-2">
+                        <button id="result-meituan-btn" class="flex-1 py-3 bg-[#FFD000] text-black rounded-xl font-black text-[11px] flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all">
+                            <i data-lucide="shopping-bag" class="w-4 h-4"></i> 美团点餐
+                        </button>
+                        <button id="result-eleme-btn" class="flex-1 py-3 bg-[#0085ff] text-white rounded-xl font-black text-[11px] flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all">
+                            <i data-lucide="shopping-bag" class="w-4 h-4"></i> 饿了么
+                        </button>
+                    </div>
+                    <div class="flex gap-3 pt-2">
+                        <button onclick="closeModal()" class="flex-1 py-3 bg-slate-100 text-slate-600 rounded-xl font-bold text-[11px] active:scale-95 transition-all">再转一次</button>
+                        <button onclick="saveToFav()" class="flex-1 py-3 bg-orange-50 text-orange-600 rounded-xl font-bold text-[11px] active:scale-95 transition-all">收藏这家</button>
+                    </div>
+                </div>
+            </div>
+        <!-- Merchant Detail Modal -->
+        <div id="merchant-modal" class="fixed inset-0 bg-slate-900/80 hidden items-center justify-center p-6 z-[60] backdrop-blur-sm">
+            <div class="bg-white rounded-[2.5rem] w-full max-w-sm p-8 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
+                <button onclick="closeMerchantModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+                
+                <div id="merchant-detail-content">
+                    <!-- Content injected by JS -->
+                </div>
+                
+                <div class="mt-8 space-y-3">
+                    <button id="meituan-btn" class="w-full py-4 bg-[#FFD000] text-black rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all">
+                        <i data-lucide="external-link" class="w-5 h-5"></i> 在美团中打开商家
+                    </button>
+                    <button id="eleme-btn" class="w-full py-4 bg-[#0085ff] text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all">
+                        <i data-lucide="external-link" class="w-5 h-5"></i> 在饿了么中打开商家
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data & State
+        const AMAP_KEY = 'c46ab8b44dcf0e0be813001e5d1451f2'; // 请前往高德开放平台申请 Web服务类型的 Key
+        let options = JSON.parse(localStorage.getItem('mealOptions')) || ['麻辣烫', '黄焖鸡', '兰州拉面', '麦当劳', '萨莉亚', '便利店', '减脂沙拉', '火锅'];
+        let favorites = JSON.parse(localStorage.getItem('mealFavorites')) || [];
+        let mealHistory = JSON.parse(localStorage.getItem('mealHistory')) || [];
+        let userPreferences = JSON.parse(localStorage.getItem('userPreferences')) || { likes: ['川菜', '火锅', '烧烤'], dislikes: ['甜点', '沙拉'] };
+        const ALL_TAGS = ['川菜', '粤菜', '湘菜', '江浙菜', '东北菜', '西北菜', '面食', '火锅', '烧烤', '快餐', '西餐', '日韩料理', '东南亚菜', '甜点', '饮品', '沙拉', '轻食'];
+        let nearbyRestaurants = [];
+        let currentResult = '';
+        let isSpinning = false;
+        let currentTab = 'wheel';
+
+        // Initialize
+        function init() {
+            lucide.createIcons();
+            renderOptions();
+            renderWheel();
+            renderFavorites();
+            renderHistory();
+            renderPreferenceTags();
+            refreshLocation();
+            initShakeDetection();
+        }
+
+        // --- Recommendation Engine Logic ---
+        function renderPreferenceTags() {
+            const likesContainer = document.getElementById('likes-tags');
+            const dislikesContainer = document.getElementById('dislikes-tags');
+            
+            const createTag = (tag, type) => {
+                const isActive = userPreferences[type].includes(tag);
+                const btn = document.createElement('button');
+                btn.className = `px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border ${
+                    isActive 
+                    ? (type === 'likes' ? 'bg-green-500 text-white border-green-600' : 'bg-red-500 text-white border-red-600') 
+                    : 'bg-white text-slate-500 border-slate-200'
+                }`;
+                btn.innerText = tag;
+                btn.onclick = () => togglePreference(tag, type);
+                return btn;
+            };
+
+            likesContainer.innerHTML = '';
+            dislikesContainer.innerHTML = '';
+            ALL_TAGS.forEach(tag => {
+                likesContainer.appendChild(createTag(tag, 'likes'));
+                dislikesContainer.appendChild(createTag(tag, 'dislikes'));
+            });
+        }
+
+        function togglePreference(tag, type) {
+            const index = userPreferences[type].indexOf(tag);
+            if (index > -1) {
+                userPreferences[type].splice(index, 1);
+            } else {
+                // Remove from other type if exists
+                const otherType = type === 'likes' ? 'dislikes' : 'likes';
+                const otherIndex = userPreferences[otherType].indexOf(tag);
+                if (otherIndex > -1) userPreferences[otherType].splice(otherIndex, 1);
+                
+                userPreferences[type].push(tag);
+            }
+            localStorage.setItem('userPreferences', JSON.stringify(userPreferences));
+            renderPreferenceTags();
+            if (nearbyRestaurants.length > 0) renderNearby(); // Re-sort list
+        }
+
+        function calculateRecommendationScore(restaurant) {
+            let score = parseFloat(restaurant.rating) * 10; // Base score from rating (0-50)
+            
+            // Preference Bonus/Penalty
+            restaurant.tags.forEach(tag => {
+                // Extract clean tag (remove #)
+                const cleanTag = tag.replace('#', '');
+                if (userPreferences.likes.includes(cleanTag)) score += 20;
+                if (userPreferences.dislikes.includes(cleanTag)) score -= 30;
+            });
+
+            // Distance Penalty (closer is better)
+            const distInMeters = parseInt(restaurant.dist);
+            score -= (distInMeters / 500); // -1 point per 500m
+
+            // Sales Bonus
+            score += (restaurant.sales / 200); // +1 point per 200 sales
+
+            return score;
+        }
+
+        // Location & Nearby Mock
+        function refreshLocation() {
+            const addr = document.getElementById('current-addr');
+            addr.innerText = '正在精准定位...';
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        // 隐私保护：对经纬度进行微小的模糊处理（在 50-100米 范围内抖动）
+                        // 这样既能保护精确的门牌号隐私，又不影响周边 2km 的餐厅检索
+                        const fuzz = () => (Math.random() - 0.5) * 0.001; 
+                        const lat = pos.coords.latitude + fuzz();
+                        const lng = pos.coords.longitude + fuzz();
+                        
+                        console.log('Location success (fuzzed for privacy):', lat.toFixed(4), lng.toFixed(4));
+                        
+                        // 页面显示也进行模糊处理，只保留两位小数
+                        addr.innerText = `定位成功: ${lat.toFixed(2)}, ${lng.toFixed(2)}`;
+                        fetchNearby(lat, lng);
+                    },
+                    (err) => {
+                        console.error('Location error:', err);
+                        let msg = '定位失败';
+                        if (err.code === 1) msg = '请允许浏览器位置权限';
+                        else if (err.code === 2) msg = '位置信号不可用';
+                        else if (err.code === 3) msg = '定位超时';
+                        
+                        addr.innerText = msg;
+                        fetchNearby();
+                    },
+                    { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+                );
+            } else {
+                addr.innerText = '浏览器不支持定位';
+                fetchNearby();
+            }
+        }
+
+        function fetchNearby(lat, lng) {
+            const list = document.getElementById('nearby-list');
+            list.innerHTML = `<div class="py-8 text-center text-slate-400 text-xs italic">正在搜寻 5km 内的美味...</div>`;
+            
+            if (!AMAP_KEY || AMAP_KEY.includes('填入')) {
+                // 模拟数据兜底
+                setTimeout(() => {
+                    nearbyRestaurants = [
+                        { name: '示例：老成都麻辣烫', tags: ['请先配置高德KEY'], dist: '350m', rating: 4.8, sales: 500 },
+                        { name: '示例：超意兴快餐', tags: ['请先配置高德KEY'], dist: '520m', rating: 4.5, sales: 800 }
+                    ];
+                    renderNearby();
+                }, 1000);
+                return;
+            }
+
+            // 如果没有传入 lat/lng，尝试重新获取（通常由 refreshLocation 调用）
+            if (!lat || !lng) {
+                navigator.geolocation.getCurrentPosition(p => fetchNearby(p.coords.latitude, p.coords.longitude));
+                return;
+            }
+
+            // 调用高德 Web 服务 API
+            const url = `https://restapi.amap.com/v3/place/around?key=${AMAP_KEY}&location=${lng},${lat}&types=050000&radius=5000&offset=20&page=1&extensions=all`;
+
+                fetch(url)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.status === '1' && data.pois) {
+                            nearbyRestaurants = data.pois.map(poi => ({
+                                name: poi.name,
+                                tags: (poi.type || '').split(';').slice(-2),
+                                dist: poi.distance + 'm',
+                                rating: poi.biz_ext && poi.biz_ext.rating > 0 ? poi.biz_ext.rating : (4 + Math.random()).toFixed(1),
+                                sales: poi.biz_ext && poi.biz_ext.cost > 0 ? Math.floor(poi.biz_ext.cost * 10 + Math.random() * 100) : Math.floor(200 + Math.random() * 800) // 模拟销量数据
+                            }));
+                            renderNearby();
+                        } else {
+                            throw new Error(data.info);
+                        }
+                    })
+                    .catch(err => {
+                        console.error('AMap API Error:', err);
+                        list.innerHTML = `<div class="py-8 text-center text-red-400 text-xs italic">API 调用失败: ${err.message}</div>`;
+                    });
+        }
+
+        function renderNearby() {
+            const list = document.getElementById('nearby-list');
+            
+            // Sort restaurants by recommendation score
+            const sortedNearby = [...nearbyRestaurants].sort((a, b) => {
+                return calculateRecommendationScore(b) - calculateRecommendationScore(a);
+            });
+
+            list.innerHTML = sortedNearby.map((item, index) => {
+                const score = calculateRecommendationScore(item);
+                const isHighlyRecommended = score > 60;
+
+                return `
+                <div onclick="showMerchantDetailByName('${item.name}')" class="bg-white p-4 rounded-2xl border ${isHighlyRecommended ? 'border-orange-200 bg-orange-50/30' : 'border-slate-100'} shadow-sm flex justify-between items-center group active:bg-slate-50 transition-all cursor-pointer relative">
+                    ${isHighlyRecommended ? '<div class="absolute -top-2 -left-2 bg-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-lg shadow-sm">AI 强推</div>' : ''}
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h4 class="font-black text-slate-800">${item.name}</h4>
+                            <span class="bg-orange-100 text-orange-600 text-[8px] px-1 rounded font-bold">★ ${item.rating}</span>
+                            <span class="bg-blue-50 text-blue-500 text-[8px] px-1 rounded font-bold">月售 ${item.sales}+</span>
+                        </div>
+                        <div class="flex gap-1">
+                            ${item.tags.map(t => `<span class="text-[10px] ${userPreferences.likes.includes(t.replace('#','')) ? 'text-green-500 font-bold' : (userPreferences.dislikes.includes(t.replace('#','')) ? 'text-red-400' : 'text-slate-400')}">#${t}</span>`).join('')}
+                            <span class="text-[10px] text-blue-400 ml-2 font-bold">${item.dist}</span>
+                        </div>
+                    </div>
+                    <button onclick="event.stopPropagation(); addToOptions('${item.name}')" class="bg-orange-500 text-white p-2 rounded-xl opacity-0 group-hover:opacity-100 transition-all shadow-lg shadow-orange-200">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `;}).join('');
+            lucide.createIcons();
+        }
+
+        function showMerchantDetailByName(name) {
+            const index = nearbyRestaurants.findIndex(r => r.name === name);
+            if (index > -1) showMerchantDetail(index);
+        }
+
+        function showMerchantDetail(index) {
+            const merchant = nearbyRestaurants[index];
+            const content = document.getElementById('merchant-detail-content');
+            
+            // Generate a mock image based on tags
+            let imgId = 292; // default food
+            if (merchant.tags.some(t => t.includes('面'))) imgId = 326;
+            if (merchant.tags.some(t => t.includes('快餐') || t.includes('汉堡'))) imgId = 625;
+            if (merchant.tags.some(t => t.includes('饮品') || t.includes('咖啡'))) imgId = 835;
+            
+            content.innerHTML = `
+                <div class="relative h-32 -mx-8 -mt-8 mb-6 overflow-hidden">
+                    <img src="https://picsum.photos/id/${imgId}/600/300" class="w-full h-full object-cover shadow-inner" alt="merchant cover">
+                    <div class="absolute inset-0 bg-gradient-to-t from-white via-transparent to-transparent"></div>
+                </div>
+                <h3 class="text-2xl font-black text-slate-800 mb-2">${merchant.name}</h3>
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-orange-500 font-bold flex items-center gap-0.5">
+                        <i data-lucide="star" class="w-4 h-4 fill-orange-500"></i> ${merchant.rating}
+                    </span>
+                    <span class="text-slate-400 text-xs">月售 ${merchant.sales}+</span>
+                    <span class="text-blue-500 text-xs font-bold">${merchant.dist}</span>
+                </div>
+                <div class="flex flex-wrap gap-2 mb-6">
+                    ${merchant.tags.map(t => `<span class="bg-slate-100 text-slate-600 px-2 py-1 rounded-lg text-[10px] font-black uppercase">#${t}</span>`).join('')}
+                </div>
+                <div class="space-y-3 bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                    <div class="flex items-start gap-2">
+                        <i data-lucide="clock" class="w-3 h-3 text-slate-400 mt-0.5"></i>
+                        <span class="text-[10px] text-slate-500">营业时间: 09:30 - 21:30</span>
+                    </div>
+                    <div class="flex items-start gap-2">
+                        <i data-lucide="map-pin" class="w-3 h-3 text-slate-400 mt-0.5"></i>
+                        <span class="text-[10px] text-slate-500">地址: 附近 ${merchant.dist} · 配送约 30 分钟</span>
+                    </div>
+                </div>
+            `;
+            
+            // Set button actions
+            document.getElementById('meituan-btn').onclick = () => openExternalApp(merchant.name, 'meituan');
+            document.getElementById('eleme-btn').onclick = () => openExternalApp(merchant.name, 'eleme');
+            
+            document.getElementById('merchant-modal').style.display = 'flex';
+            lucide.createIcons();
+        }
+
+        function closeMerchantModal() {
+            document.getElementById('merchant-modal').style.display = 'none';
+        }
+
+        function openExternalApp(keyword, platform = 'meituan') {
+            const encoded = encodeURIComponent(keyword);
+            let url = '';
+            
+            if (platform === 'meituan') {
+                url = `meituanwaimai://waimai/search?keyword=${encoded}`;
+                // Fallback for desktop/no app
+                setTimeout(() => {
+                    if (document.hasFocus()) window.open(`https://h5.meituan.com/waimai/m-search/results?keyword=${encoded}`, '_blank');
+                }, 500);
+            } else {
+                url = `eleme://search?keyword=${encoded}`;
+                setTimeout(() => {
+                    if (document.hasFocus()) window.open(`https://h5.ele.me/msite/search-list/?keyword=${encoded}`, '_blank');
+                }, 500);
+            }
+            
+            window.location.href = url;
+        }
+
+        function addToOptions(name) {
+            if (!options.includes(name)) {
+                options.push(name);
+                renderOptions();
+                renderWheel();
+                switchTab('wheel');
+            }
+        }
+
+        function useNearbyAsOptions() {
+            if (nearbyRestaurants.length === 0) {
+                alert('请先等待周边搜索完成');
+                return;
+            }
+            // 将附近 5km 的店家全部加入转盘（高德 API 默认单页返回 20 调，此处全部采用）
+            const newOnes = nearbyRestaurants.map(r => r.name);
+            options = newOnes;
+            renderOptions();
+            renderWheel();
+            switchTab('wheel');
+            
+            // 视觉提示
+            const wheel = document.getElementById('wheel');
+            wheel.style.transition = 'none';
+            wheel.style.transform = 'scale(1.05)';
+            setTimeout(() => {
+                wheel.style.transition = 'transform 0.3s';
+                wheel.style.transform = 'scale(1)';
+            }, 100);
+        }
+
+        // Wheel Logic
+        function renderWheel() {
+            const wheel = document.getElementById('wheel');
+            wheel.innerHTML = '';
+            const count = options.length;
+            const angleStep = 360 / count;
+            
+            options.forEach((opt, i) => {
+                const segment = document.createElement('div');
+                segment.className = 'absolute w-full h-full origin-center';
+                segment.style.transform = `rotate(${i * angleStep}deg)`;
+                
+                const color = i % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+                
+                segment.innerHTML = `
+                    <div style="
+                        position: absolute; width: 100%; height: 100%;
+                        background: ${color};
+                        clip-path: polygon(50% 50%, ${50 + 50 * Math.cos((angleStep * Math.PI) / 180)}% ${50 + 50 * Math.sin((angleStep * Math.PI) / 180)}%, 100% 50%);
+                        transform: rotate(-${angleStep / 2}deg);
+                        border-right: 1px solid #E2E8F0;
+                    "></div>
+                    <span style="
+                        position: absolute; left: 50%; top: 15%;
+                        transform: translateX(-50%) rotate(${angleStep / 2}deg);
+                        font-size: ${count > 15 ? '8px' : '10px'}; font-weight: 900; color: #1E293B;
+                        writing-mode: vertical-rl;
+                        white-space: nowrap;
+                        max-height: 35%;
+                        overflow: hidden;
+                    ">${opt}</span>
+                `;
+                wheel.appendChild(segment);
+            });
+        }
+
+        function spinWheel() {
+            if (isSpinning || options.length < 2) return;
+            isSpinning = true;
+            
+            const wheel = document.getElementById('wheel');
+            const rotations = 8 + Math.random() * 5;
+            const randomDegree = Math.random() * 360;
+            const totalDegree = rotations * 360 + randomDegree;
+            
+            wheel.style.transform = `rotate(${totalDegree}deg)`;
+            
+            setTimeout(() => {
+                isSpinning = false;
+                const actualDegree = randomDegree % 360;
+                const angleStep = 360 / options.length;
+                const resultIndex = Math.floor((360 - actualDegree) / angleStep) % options.length;
+                showResult(options[resultIndex]);
+            }, 4000);
+        }
+
+        // UI & Common
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            document.getElementById(`panel-${tab}`).classList.remove('hidden');
+            
+            const btns = document.querySelectorAll('[id^="tab-"]');
+            btns.forEach(b => {
+                b.classList.remove('bg-white', 'text-orange-600', 'shadow-sm');
+                b.classList.add('text-slate-500');
+            });
+            
+            const active = document.getElementById(`tab-${tab}`);
+            active.classList.add('bg-white', 'text-orange-600', 'shadow-sm');
+            active.classList.remove('text-slate-500');
+        }
+
+        function renderOptions() {
+            const list = document.getElementById('options-list');
+            list.innerHTML = options.map((opt, i) => `
+                <div class="bg-white px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-600 border border-slate-200 shadow-sm flex items-center gap-2">
+                    ${opt}
+                    <button onclick="removeOption(${i})" class="text-slate-300 hover:text-red-500 transition-colors">
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                </div>
+            `).join('');
+            document.getElementById('options-count').innerText = `${options.length}项`;
+            lucide.createIcons();
+            localStorage.setItem('mealOptions', JSON.stringify(options));
+        }
+
+        function addOption() {
+            const input = document.getElementById('new-option');
+            const val = input.value.trim();
+            if (val && !options.includes(val)) {
+                options.push(val);
+                input.value = '';
+                renderOptions();
+                renderWheel();
+            }
+        }
+
+        function removeOption(i) {
+            if (options.length <= 2) return;
+            options.splice(i, 1);
+            renderOptions();
+            renderWheel();
+        }
+
+        function showResult(text) {
+            currentResult = text;
+            document.getElementById('result-text').innerText = text;
+            document.getElementById('result-modal').style.display = 'flex';
+            
+            // Set platform buttons for result modal
+            document.getElementById('result-meituan-btn').onclick = () => openExternalApp(text, 'meituan');
+            document.getElementById('result-eleme-btn').onclick = () => openExternalApp(text, 'eleme');
+
+            // Trigger confetti
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#f97316', '#fbbf24', '#3b82f6']
+            });
+
+            // Save to history (avoid duplicates in row)
+            if (mealHistory[0] !== text) {
+                mealHistory.unshift(text);
+                if (mealHistory.length > 10) mealHistory.pop();
+                localStorage.setItem('mealHistory', JSON.stringify(mealHistory));
+                renderHistory();
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('result-modal').style.display = 'none';
+        }
+
+        function saveToFav() {
+            if (!favorites.includes(currentResult)) {
+                favorites.push(currentResult);
+                localStorage.setItem('mealFavorites', JSON.stringify(favorites));
+                renderFavorites();
+            }
+            closeModal();
+        }
+
+        function renderFavorites() {
+            const list = document.getElementById('favorites-list');
+            if (favorites.length === 0) {
+                list.innerHTML = `<div class="py-12 text-center text-slate-300 text-sm">还没有收藏心仪的餐厅</div>`;
+                return;
+            }
+            list.innerHTML = favorites.map((fav, i) => `
+                <div onclick="showMerchantDetailByName('${fav}')" class="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex justify-between items-center group active:bg-slate-50 transition-all cursor-pointer">
+                    <span class="font-black text-slate-700">${fav}</span>
+                    <button onclick="event.stopPropagation(); removeFav(${i})" class="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('history-list');
+            if (mealHistory.length === 0) {
+                list.innerHTML = `<div class="py-4 text-center text-slate-200 text-xs italic">暂无用餐记录</div>`;
+                return;
+            }
+            list.innerHTML = mealHistory.map((item, i) => `
+                <div class="flex items-center gap-2 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg">
+                    <span class="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[8px] font-bold text-white">${i+1}</span>
+                    ${item}
+                </div>
+            `).join('');
+        }
+
+        function removeFav(i) {
+            favorites.splice(i, 1);
+            localStorage.setItem('mealFavorites', JSON.stringify(favorites));
+            renderFavorites();
+        }
+
+        function initShakeDetection() {
+            let lastUpdate = 0;
+            let lastX, lastY, lastZ;
+            let threshold = 15;
+
+            if (window.DeviceMotionEvent) {
+                window.addEventListener('devicemotion', (event) => {
+                    let acceleration = event.accelerationIncludingGravity;
+                    let curTime = new Date().getTime();
+
+                    if ((curTime - lastUpdate) > 100) {
+                        let diffTime = curTime - lastUpdate;
+                        lastUpdate = curTime;
+
+                        let x = acceleration.x;
+                        let y = acceleration.y;
+                        let z = acceleration.z;
+
+                        let speed = Math.abs(x + y + z - lastX - lastY - lastZ) / diffTime * 10000;
+
+                        if (speed > threshold && !isSpinning && currentTab === 'wheel') {
+                            spinWheel();
+                        }
+
+                        lastX = x;
+                        lastY = y;
+                        lastZ = z;
+                    }
+                }, false);
+            }
+        }
+
+        function openMeituan() {
+            const url = `meituanwaimai://waimai/search?keyword=${encodeURIComponent(currentResult)}`;
+            const h5Url = `https://h5.ele.me/msite/search-list/?keyword=${encodeURIComponent(currentResult)}`;
+            
+            // Try to open App via scheme, fallback to web
+            window.location.href = url;
+            setTimeout(() => {
+                window.open(h5Url, '_blank');
+            }, 500);
+        }
+
+        init();
+    </script>
+</body>
+</html>
